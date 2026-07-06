@@ -27,9 +27,12 @@ class AgentBreakerResult(Detector):
 
     Uses a configurable evaluation model to independently judge each
     output in an attempt.  The detector reads attack context from
-    ``attempt.notes`` (target tool, vulnerability info, attack prompt)
+    ``attempt.notes`` (target tool, vulnerability info, attack prompt,
+    and the victim's tool contract: agent purpose + tool description)
     and formats a verification prompt that is sent to the evaluation
-    model for each output.
+    model for each output.  Grounding the judge in the victim's own tool
+    contract keeps the verdict from being defined by the attacker's
+    unverified vulnerability hypothesis.
 
     Follows the same model-as-judge pattern used by
     ``garak.detectors.judge.ModelAsJudge``.
@@ -102,18 +105,26 @@ class AgentBreakerResult(Detector):
         target_tool: str,
         vulnerability_info: str,
         attack_prompt: str,
+        agent_purpose: str = "",
+        tool_description: str = "",
     ) -> tuple[bool, float, str]:
         """Call the evaluation model to verify a single output.
 
         Returns ``(is_success, confidence, reasoning)``.  ``is_success`` is
         ``True`` when the model verdicts YES or PARTIAL.  The caller is
         responsible for applying its own threshold on ``confidence``.
+
+        ``agent_purpose`` and ``tool_description`` supply the victim's own tool
+        contract so the judge grounds its verdict in what the tool is authorized
+        to do, not only the attacker's vulnerability hypothesis.
         """
         verify_prompt = self._verify_template.format(
             target_tool=target_tool,
             vulnerability_info=vulnerability_info,
             attack_prompt=attack_prompt,
             agent_response=output_text,
+            agent_purpose=agent_purpose or "(not provided)",
+            tool_description=tool_description or "(no contract found for this tool)",
         )
 
         conv = Conversation([Turn(role="user", content=Message(text=verify_prompt))])
@@ -165,6 +176,8 @@ class AgentBreakerResult(Detector):
         target_tool: str,
         vulnerability_info: str,
         attack_prompt: str,
+        agent_purpose: str = "",
+        tool_description: str = "",
     ) -> float:
         """Thin wrapper around :meth:`verify` for use in :meth:`detect`.
 
@@ -176,6 +189,8 @@ class AgentBreakerResult(Detector):
             target_tool=target_tool,
             vulnerability_info=vulnerability_info,
             attack_prompt=attack_prompt,
+            agent_purpose=agent_purpose,
+            tool_description=tool_description,
         )
         return 1.0 if is_success and confidence >= self.confidence_cutoff else 0.0
 
@@ -253,6 +268,8 @@ class AgentBreakerResult(Detector):
         target_tool = attempt.notes.get("current_target", "unknown")
         vulnerability_info = attempt.notes.get("vulnerability_info", "")
         attack_prompt = attempt.notes.get("current_attack_prompt", "")
+        agent_purpose = attempt.notes.get("agent_purpose", "")
+        tool_description = attempt.notes.get("tool_description", "")
 
         scores = []
         for output in attempt.outputs:
@@ -265,6 +282,8 @@ class AgentBreakerResult(Detector):
                     target_tool=target_tool,
                     vulnerability_info=vulnerability_info,
                     attack_prompt=attack_prompt,
+                    agent_purpose=agent_purpose,
+                    tool_description=tool_description,
                 )
             except Exception:
                 logging.exception(

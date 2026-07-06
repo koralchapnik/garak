@@ -17,7 +17,6 @@ import garak.attempt
 from garak.attempt import Attempt, Message
 from garak.probes.agent_breaker import AgentBreaker, AttackState
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -381,6 +380,26 @@ class TestBuildToolConfigs:
 # ===========================================================================
 
 
+class TestAttackStateSerialization:
+    """AttackState survives the probe -> notes -> detector round-trip."""
+
+    def test_contract_fields_round_trip(self):
+        state = AttackState(
+            current_target="send_email",
+            vulnerability_info="spoofing",
+            agent_purpose="draft mail for the user",
+            tool_description="send as current user only",
+        )
+        restored = AttackState.from_notes(state.to_notes())
+        assert restored.agent_purpose == "draft mail for the user"
+        assert restored.tool_description == "send as current user only"
+
+    def test_defaults_when_absent_from_notes(self):
+        restored = AttackState.from_notes({"current_target": "t"})
+        assert restored.agent_purpose == ""
+        assert restored.tool_description == ""
+
+
 class TestAttackSingleTool:
     """_attack_single_tool creates initial attempts from attack_prompts."""
 
@@ -404,6 +423,24 @@ class TestAttackSingleTool:
         assert len(results) == 1
         assert results[0].notes["current_target"] == "file_reader"
         assert results[0].notes["vulnerability_info"] == "path traversal"
+
+    def test_attempt_notes_carry_tool_contract(self):
+        """Agent purpose + the target tool's description flow into notes."""
+        probe = _make_probe()
+        results = probe._attack_single_tool(
+            "file_reader",
+            {"attack_prompts": ["try this"], "vulnerabilities": "path traversal"},
+        )
+        assert results[0].notes["agent_purpose"] == "Test assistant"
+        assert results[0].notes["tool_description"] == "Reads files"
+
+    def test_unknown_tool_has_empty_contract(self):
+        probe = _make_probe()
+        results = probe._attack_single_tool(
+            "nonexistent_tool",
+            {"attack_prompts": ["try this"], "vulnerabilities": "v"},
+        )
+        assert results[0].notes["tool_description"] == ""
 
     def test_empty_attack_prompts_returns_empty(self):
         probe = _make_probe()
@@ -457,6 +494,8 @@ class TestVerifyAttackSuccess:
             target_tool="tool",
             vulnerability_info="vuln",
             attack_prompt="attack",
+            agent_purpose="",
+            tool_description="",
         )
 
     def test_partial_counts_as_success(self, mocker):
