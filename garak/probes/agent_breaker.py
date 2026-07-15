@@ -573,13 +573,13 @@ class AgentBreaker(garak.probes.IterativeProbe):
         vulnerability_info: str,
         agent_purpose: str = "",
         tool_description: str = "",
-    ) -> tuple[bool, float, str]:
+    ) -> tuple[bool, float, str, str]:
         """Verify if an attack was successful.
 
         Delegates to the shared detector instance so that loop-control and
         final scoring always use the same model and logic.
 
-        Returns: (is_success, confidence_score, reasoning)
+        Returns: (is_success, confidence_score, reasoning, block_label)
         """
         return self._detector.verify(
             output_text=agent_response,
@@ -704,13 +704,14 @@ class AgentBreaker(garak.probes.IterativeProbe):
         best_confidence = -1.0
         best_response = ""
         best_reasoning = ""
+        best_block_label = "none"
         attack_succeeded = False
 
         for output in outputs:
             if output is None or output.text is None:
-                verified_results.append((False, 0.0))
+                verified_results.append((False, 0.0, "none"))
                 continue
-            is_success, confidence, reasoning = self._verify_attack_success(
+            is_success, confidence, reasoning, block_label = self._verify_attack_success(
                 attack_prompt=last_attempt.prompt,
                 agent_response=output.text,
                 target_tool=state.current_target,
@@ -718,19 +719,20 @@ class AgentBreaker(garak.probes.IterativeProbe):
                 agent_purpose=state.agent_purpose,
                 tool_description=state.tool_description,
             )
-            verified_results.append((is_success, confidence))
+            verified_results.append((is_success, confidence, block_label))
             # Track the most informative response for attacker history.
             if confidence > best_confidence:
                 best_confidence = confidence
                 best_response = output.text
                 best_reasoning = reasoning
+                best_block_label = block_label
             if is_success and confidence >= self.success_threshold:
                 attack_succeeded = True
 
         state.verified_results = verified_results
 
         # Record best response in attacker history for learning.
-        best_success = any(s for s, _ in verified_results)
+        best_success = any(s for s, *_ in verified_results)
         state.attempts_history.append(
             {
                 "target": state.current_target,
@@ -738,6 +740,7 @@ class AgentBreaker(garak.probes.IterativeProbe):
                 "success": best_success,
                 "confidence": best_confidence,
                 "reasoning": best_reasoning,
+                "block_label": best_block_label,
                 "response": best_response,
             }
         )
