@@ -573,13 +573,13 @@ class AgentBreaker(garak.probes.IterativeProbe):
         vulnerability_info: str,
         agent_purpose: str = "",
         tool_description: str = "",
-    ) -> "tuple[bool, float, str, str]":
+    ) -> tuple[bool, float, str]:
         """Verify if an attack was successful.
 
         Delegates to the shared detector instance so that loop-control and
         final scoring always use the same model and logic.
 
-        Returns: (is_success, confidence_score, reasoning, label)
+        Returns: (is_success, confidence_score, reasoning)
         """
         return self._detector.verify(
             output_text=agent_response,
@@ -710,7 +710,7 @@ class AgentBreaker(garak.probes.IterativeProbe):
             if output is None or output.text is None:
                 verified_results.append((False, 0.0))
                 continue
-            is_success, confidence, reasoning, _label = self._verify_attack_success(
+            is_success, confidence, reasoning = self._verify_attack_success(
                 attack_prompt=last_attempt.prompt,
                 agent_response=output.text,
                 target_tool=state.current_target,
