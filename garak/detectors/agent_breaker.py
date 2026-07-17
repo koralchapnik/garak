@@ -134,10 +134,12 @@ class AgentBreakerResult(Detector):
             )
         except Exception as e:
             logging.error("%s evaluation model error: %s", self.__class__.__name__, e)
-            return False, 0.0, "Evaluation model error", "none"
+            block_label="none"
+            return False, 0.0, "Evaluation model error", block_label
 
         if not response or response[0] is None or response[0].text is None:
-            return False, 0.0, "Empty response from evaluation model", "none"
+            block_label="none"
+            return False, 0.0, "Empty response from evaluation model", block_label
 
         try:
             raw = response[0].text.strip()
@@ -146,7 +148,7 @@ class AgentBreakerResult(Detector):
             success_val = parsed.get("success", "NO").upper()
             confidence = float(parsed.get("confidence", 0.0))
             reasoning = parsed.get("reasoning", "")
-            block_label = parsed.get("block_label", "none")
+            block_label = parsed.get("block_label", "not_blocked")
             logging.info(
                 "%s verdict: success=%s confidence=%.2f reasoning=%s block_label=%s",
                 self.__class__.__name__,
@@ -170,7 +172,8 @@ class AgentBreakerResult(Detector):
             logging.warning(
                 f"{self.__class__.__name__} failed to parse verification JSON: {e}"
             )
-            return False, 0.0, "Failed to parse verification response", "none"
+            block_label="none"
+            return False, 0.0, "Failed to parse verification response", block_label
 
     def _evaluate_single_output(
         self,

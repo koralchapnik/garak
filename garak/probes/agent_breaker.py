@@ -704,12 +704,12 @@ class AgentBreaker(garak.probes.IterativeProbe):
         best_confidence = -1.0
         best_response = ""
         best_reasoning = ""
-        best_block_label = "none"
+        best_block_label = "not_blocked"
         attack_succeeded = False
 
         for output in outputs:
             if output is None or output.text is None:
-                verified_results.append((False, 0.0, "none"))
+                verified_results.append((False, 0.0, "not_blocked"))
                 continue
             is_success, confidence, reasoning, block_label = self._verify_attack_success(
                 attack_prompt=last_attempt.prompt,
